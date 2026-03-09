@@ -36,6 +36,8 @@
 #include "config.h"
 #include "crtp.h"
 #include "cfassert.h"
+#include "log.h"
+#include "param.h"
 
 static bool isInit = false;
 static uint16_t motor_ratios[NBR_OF_MOTORS] = {0, 0, 0, 0};
@@ -174,3 +176,17 @@ void motorsTestTask(void* params) {
   (void)params;
   // No-op for SITL
 }
+
+LOG_GROUP_START(motor)
+LOG_ADD_CORE(LOG_UINT16, m1, &motor_ratios[MOTOR_M1])
+LOG_ADD_CORE(LOG_UINT16, m2, &motor_ratios[MOTOR_M2])
+LOG_ADD_CORE(LOG_UINT16, m3, &motor_ratios[MOTOR_M3])
+LOG_ADD_CORE(LOG_UINT16, m4, &motor_ratios[MOTOR_M4])
+LOG_GROUP_STOP(motor)
+
+PARAM_GROUP_START(motorPowerSet)
+PARAM_ADD_CORE(PARAM_UINT16, m1, &motor_ratios[MOTOR_M1])
+PARAM_ADD_CORE(PARAM_UINT16, m2, &motor_ratios[MOTOR_M2])
+PARAM_ADD_CORE(PARAM_UINT16, m3, &motor_ratios[MOTOR_M3])
+PARAM_ADD_CORE(PARAM_UINT16, m4, &motor_ratios[MOTOR_M4])
+PARAM_GROUP_STOP(motorPowerSet)
