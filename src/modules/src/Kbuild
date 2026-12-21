@@ -28,6 +28,7 @@ obj-y += power_distribution_quadrotor.o
 obj-y += pptraj.o
 obj-y += pptraj_compressed.o
 obj-y += queuemonitor.o
+obj-y += range.o
 obj-y += sensfusion6.o
 obj-y += stabilizer.o
 obj-y += static_mem.o

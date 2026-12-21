@@ -1,6 +1,7 @@
 ifeq ($(CONFIG_PLATFORM_SITL),y)
 # SITL drivers (minimal set)
 obj-y += motors_sitl.o
+obj-y += led_sitl.o
 else
 # Hardware platform drivers only
 obj-y += ak8963.o

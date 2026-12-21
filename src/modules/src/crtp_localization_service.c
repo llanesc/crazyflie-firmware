@@ -218,7 +218,16 @@ static void extPosePackedHandler(const CRTPPacket* pk) {
       ext_pose.x = item->x / 1000.0f;
       ext_pose.y = item->y / 1000.0f;
       ext_pose.z = item->z / 1000.0f;
+#ifdef CONFIG_PLATFORM_SITL
+      float quaternion[4];
+      quatdecompress(item->quat, quaternion);
+      ext_pose.quat.q0 = quaternion[0];
+      ext_pose.quat.q1 = quaternion[1];
+      ext_pose.quat.q2 = quaternion[2];
+      ext_pose.quat.q3 = quaternion[3];
+#else
       quatdecompress(item->quat, (float *)&ext_pose.quat.q0);
+#endif
       ext_pose.stdDevPos = extPosStdDev;
       ext_pose.stdDevQuat = extQuatStdDev;
       estimatorEnqueuePose(&ext_pose);

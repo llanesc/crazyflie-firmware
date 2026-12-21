@@ -88,7 +88,7 @@ void sendMotorPacketsSITL(void) {
   }
 }
 
-uint16_t motorsGetRatio(uint32_t id) {
+int motorsGetRatio(uint32_t id) {
   ASSERT(id < NBR_OF_MOTORS);
 
   return motor_ratios[id];

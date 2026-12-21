@@ -222,8 +222,14 @@ void systemTask(void *arg)
   deckInit();
   estimator = deckGetRequiredEstimator();
   #else
-  // SITL: no deck driver, use CMake ESTIMATOR setting as initial default
-  estimator = ESTIMATOR;
+  // SITL: select the estimator enabled in the generated Kconfig.
+  #ifdef CONFIG_ESTIMATOR_KALMAN_ENABLE
+  estimator = StateEstimatorTypeKalman;
+  #elif defined(CONFIG_ESTIMATOR_UKF_ENABLE)
+  estimator = StateEstimatorTypeUkf;
+  #else
+  estimator = StateEstimatorTypeAutoSelect;
+  #endif
   #endif
   stabilizerInit(estimator);
   #ifndef CONFIG_PLATFORM_SITL
@@ -356,8 +362,11 @@ void systemTask(void *arg)
   #ifndef CONFIG_PLATFORM_SITL
   DEBUG_PRINT("Free heap: %d bytes\n", xPortGetFreeHeapSize());
   #endif
-  // Note: workerLoop() was removed in favor of task-based worker (see workerInit)
-  // workerLoop();
+#ifdef CONFIG_PLATFORM_SITL
+  // SITL's workerInit() only creates the work queue; keep processing it here.
+  // The task-based worker implementation is not present in this branch.
+  workerLoop();
+#endif
 
   //Should never reach this point!
   while(1)

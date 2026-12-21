@@ -24,6 +24,10 @@
  *
  */
 #include <math.h>
+#ifdef CONFIG_PLATFORM_SITL
+#include <stdint.h>
+#include <string.h>
+#endif
 
 #include "sensfusion6.h"
 #include "log.h"
@@ -286,9 +290,16 @@ float invSqrt(float x)
 {
   float halfx = 0.5f * x;
   float y = x;
+#ifdef CONFIG_PLATFORM_SITL
+  uint32_t i;
+  memcpy(&i, &y, sizeof(i));
+  i = 0x5f3759dfU - (i >> 1);
+  memcpy(&y, &i, sizeof(y));
+#else
   long i = *(long*)&y;
   i = 0x5f3759df - (i>>1);
   y = *(float*)&i;
+#endif
   y = y * (1.5f - (halfx * y * y));
   return y;
 }

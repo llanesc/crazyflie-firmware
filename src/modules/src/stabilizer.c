@@ -180,8 +180,8 @@ void stabilizerInit(StateEstimatorType estimator)
   stateEstimatorInit(estimator);
   controllerInit(ControllerTypeAutoSelect);
   powerDistributionInit();
-  #ifndef CONFIG_PLATFORM_SITL
   motorsInit(platformConfigGetMotorMapping());
+  #ifndef CONFIG_PLATFORM_SITL
   collisionAvoidanceInit();
   #endif
   estimatorType = stateEstimatorGetType();
@@ -226,7 +226,11 @@ static void setMotorRatios(const motors_thrust_pwm_t* motorPwm)
   motorsSetRatio(MOTOR_M3, motorPwm->motors.m3);
   motorsSetRatio(MOTOR_M4, motorPwm->motors.m4);
   #else
-  motorsSetRatio(motorPwm);
+  motorsSetRatio(MOTOR_M1, motorPwm->motors.m1);
+  motorsSetRatio(MOTOR_M2, motorPwm->motors.m2);
+  motorsSetRatio(MOTOR_M3, motorPwm->motors.m3);
+  motorsSetRatio(MOTOR_M4, motorPwm->motors.m4);
+  sendMotorPacketsSITL();
   #endif
 }
 

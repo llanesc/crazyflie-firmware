@@ -1,6 +1,7 @@
 ifeq ($(CONFIG_PLATFORM_SITL),y)
 # SITL only needs the deck stub
 obj-y += deck_sitl.o
+obj-y += colorled_sitl.o
 else
 # Hardware decks
 obj-y += test/

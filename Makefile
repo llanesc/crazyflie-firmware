@@ -62,7 +62,7 @@ INCLUDES += -I$(LIB)/STM32_USB_Device_Library/Core/inc
 INCLUDES += -I$(LIB)/STM32_USB_OTG_Driver/inc
 INCLUDES += -I$(LIB)/STM32F4xx_StdPeriph_Driver/inc
 INCLUDES += -I$(LIB)/vl53l1 -I$(LIB)/vl53l1/core/inc
-INCLUDES += -I$(KBUILD_OUTPUT)/include/generated
+INCLUDES += -I$(objtree)/include/generated
 
 # Here we tell Kbuild where to look for Kbuild files which will tell the
 # buildsystem which sources to build
@@ -83,7 +83,11 @@ MEM_SIZE_CCM_K = 64
 #
 export KCONFIG_ALLCONFIG ?= configs/all.config
 
+ifeq ($(KBUILD_SRC),)
 KBUILD_OUTPUT ?= build
+else
+KBUILD_OUTPUT ?= .
+endif
 
 -include $(KBUILD_OUTPUT)/include/config/auto.conf
 
@@ -158,8 +162,8 @@ ifeq ($(CONFIG_PLATFORM_SITL),y)
 all: $(PROG).elf
 	@echo "Build for the $(PLATFORM) platform!"
 	@$(PYTHON) $(srctree)/tools/make/versionTemplate.py --crazyflie-base $(srctree) --print-version
-	@cp $(PROG).elf $(srctree)/$(KBUILD_OUTPUT)/cf2
-	@echo "SITL firmware built: $(KBUILD_OUTPUT)/cf2"
+	@cp $(PROG).elf $(objtree)/cf2
+	@echo "SITL firmware built: $(objtree)/cf2"
 else
 all: $(PROG).hex $(PROG).bin
 	@echo "Build for the $(PLATFORM) platform!"
@@ -264,33 +268,40 @@ python_wheel: build/cffirmware.py
 	$(PYTHON) bindings/setup.py bdist_wheel
 endif
 
-# SITL-specific targets
-.PHONY: sitl_plugin crazysim
+# SITL-specific targets. Kbuild forwards the outer invocation into the output
+# directory, so define the actual crazysim recipe only there.
+.PHONY: sitl_plugin
 
 sitl_plugin:
 	@echo "Building Gazebo plugin..."
-	@mkdir -p $(srctree)/$(KBUILD_OUTPUT)/crazysim_gz
-	@cd $(srctree)/$(KBUILD_OUTPUT)/crazysim_gz && \
+	@mkdir -p $(objtree)/crazysim_gz
+	@cd $(objtree)/crazysim_gz && \
 		env -u CFLAGS -u CXXFLAGS -u LDFLAGS -u ARCH_CFLAGS \
 		cmake $(MAKEFILE_DIR)/tools/crazyflie-simulation/simulator_files/gazebo/plugins/CrazySim >/dev/null 2>&1 && \
 		$(MAKE) >/dev/null 2>&1
-	@echo "Gazebo plugin built: $(KBUILD_OUTPUT)/crazysim_gz/libgz_crazysim_plugin.so"
+	@echo "Gazebo plugin built: $(objtree)/crazysim_gz/libgz_crazysim_plugin.so"
 
+ifneq ($(KBUILD_SRC),)
+ifeq ($(wildcard .config),)
+crazysim: sitl_defconfig all
+else
+crazysim: all
+endif
+.PHONY: crazysim
 crazysim:
-	@echo "Building SITL firmware..."
-	@$(MAKE) --no-print-directory 2>&1 | grep -v "warning: overriding recipe" | grep -v "warning: ignoring old recipe" | grep -v "silentoldconfig" | grep -v "auto.conf" | grep -v "__sub-make" | grep -v "Error 1" | grep -v "Error 2" | grep -v "fatal: No tags" | grep -v "Try --always"
 	@echo ""
 	@echo "Building Gazebo plugin..."
-	@mkdir -p $(srctree)/$(KBUILD_OUTPUT)/crazysim_gz
-	@cd $(srctree)/$(KBUILD_OUTPUT)/crazysim_gz && \
+	@mkdir -p $(objtree)/crazysim_gz
+	@cd $(objtree)/crazysim_gz && \
 		env -u CFLAGS -u CXXFLAGS -u LDFLAGS -u ARCH_CFLAGS \
-		cmake $(MAKEFILE_DIR)/tools/crazyflie-simulation/simulator_files/gazebo/plugins/CrazySim >/dev/null 2>&1 && \
-		$(MAKE) >/dev/null 2>&1
-	@echo "Gazebo plugin built: $(KBUILD_OUTPUT)/crazysim_gz/libgz_crazysim_plugin.so"
+		cmake $(MAKEFILE_DIR)/tools/crazyflie-simulation/simulator_files/gazebo/plugins/CrazySim && \
+		$(MAKE)
+	@echo "Gazebo plugin built: $(objtree)/crazysim_gz/libgz_crazysim_plugin.so"
 	@echo ""
 	@echo "SITL build complete!"
-	@echo "  Firmware: $(KBUILD_OUTPUT)/cf2"
-	@echo "  Plugin:   $(KBUILD_OUTPUT)/crazysim_gz/"
+	@echo "  Firmware: $(objtree)/cf2"
+	@echo "  Plugin:   $(objtree)/crazysim_gz/"
 	@echo ""
 	@echo "To run simulation:"
 	@echo "  ./tools/crazyflie-simulation/simulator_files/gazebo/launch/sitl_singleagent.sh"
+endif
