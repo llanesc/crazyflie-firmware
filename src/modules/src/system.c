@@ -223,6 +223,15 @@ void systemTask(void *arg)
   #ifndef CONFIG_PLATFORM_SITL
   deckInit();
   estimator = deckGetRequiredEstimator();
+  #else
+  // SITL: select the estimator enabled in the generated Kconfig.
+  #ifdef CONFIG_ESTIMATOR_KALMAN_ENABLE
+  estimator = StateEstimatorTypeKalman;
+  #elif defined(CONFIG_ESTIMATOR_UKF_ENABLE)
+  estimator = StateEstimatorTypeUkf;
+  #else
+  estimator = StateEstimatorTypeAutoSelect;
+  #endif
   #endif
   stabilizerInit(estimator);
   #ifndef CONFIG_PLATFORM_SITL
