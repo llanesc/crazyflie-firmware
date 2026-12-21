@@ -5,6 +5,7 @@ obj-y += drivers/src/
 else
 # Hardware platforms need full deck support
 obj-y += api/
+obj-y += backends/
 obj-y += core/
 obj-y += drivers/src/
 endif

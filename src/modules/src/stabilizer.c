@@ -29,15 +29,16 @@
 
 #include "FreeRTOS.h"
 #include "task.h"
+// #include "semphr.h"
 
 #include "system.h"
 #include "log.h"
 #include "param.h"
 #include "debug.h"
-#ifndef CONFIG_PLATFORM_SITL
+// #ifndef CONFIG_PLATFORM_SITL
 #include "motors.h"
 #include "pm.h"
-#endif
+// #endif
 #include "platform.h"
 
 #include "stabilizer.h"
@@ -53,11 +54,12 @@
 #include "supervisor.h"
 
 #include "estimator.h"
-//#include "usddeck.h"
+#include "usddeck.h"
 #include "quatcompress.h"
 #include "statsCnt.h"
 #include "static_mem.h"
 #include "rateSupervisor.h"
+#include "crtp.h"
 
 static bool isInit;
 
@@ -82,6 +84,7 @@ static ControllerType controllerType;
 static STATS_CNT_RATE_DEFINE(stabilizerRate, 500);
 static rateSupervisor_t rateSupervisorContext;
 static bool rateWarningDisplayed = false;
+SemaphoreHandle_t xRateSupervisorSemaphore;
 
 static struct {
   // position - mm
@@ -120,8 +123,10 @@ static struct {
 } setpointCompressed;
 
 STATIC_MEM_TASK_ALLOC(stabilizerTask, STABILIZER_TASK_STACKSIZE);
+STATIC_MEM_TASK_ALLOC(rateSupervisorTask, RATE_SUPERVISOR_TASK_STACKSIZE);
 
 static void stabilizerTask(void* param);
+static void rateSupervisorTask(void* param);
 
 static void calcSensorToOutputLatency(const sensorData_t *sensorData)
 {
@@ -209,29 +214,26 @@ bool stabilizerTest(void)
 
 static void batteryCompensation(const motors_thrust_uncapped_t* motorThrustUncapped, motors_thrust_uncapped_t* motorThrustBatCompUncapped)
 {
-  #ifndef CONFIG_PLATFORM_SITL
-  float supplyVoltage = pmGetBatteryVoltage();
+  // Low pass on the BatteryVoltage
+  float b = 0.01f; // 0.2f = Convergence (95%) in ~10 steps = ~20ms
+  static float supplyVoltage = 4.2;
+  supplyVoltage = supplyVoltage + b*(pmGetBatteryVoltage() - supplyVoltage);
 
   for (int motor = 0; motor < STABILIZER_NR_OF_MOTORS; motor++)
   {
     motorThrustBatCompUncapped->list[motor] = motorsCompensateBatteryVoltage(motor, motorThrustUncapped->list[motor], supplyVoltage);
   }
-  #endif
 }
 static void setMotorRatios(const motors_thrust_pwm_t* motorPwm)
 {
-  #ifndef CONFIG_PLATFORM_SITL
+  // #ifndef CONFIG_PLATFORM_SITL
   motorsSetRatio(MOTOR_M1, motorPwm->motors.m1);
   motorsSetRatio(MOTOR_M2, motorPwm->motors.m2);
   motorsSetRatio(MOTOR_M3, motorPwm->motors.m3);
   motorsSetRatio(MOTOR_M4, motorPwm->motors.m4);
-  #else
-  motorsSetRatio(MOTOR_M1, motorPwm->motors.m1);
-  motorsSetRatio(MOTOR_M2, motorPwm->motors.m2);
-  motorsSetRatio(MOTOR_M3, motorPwm->motors.m3);
-  motorsSetRatio(MOTOR_M4, motorPwm->motors.m4);
-  sendMotorPacketsSITL();
-  #endif
+  // #else
+  // motorsSetRatio(motorPwm);
+  // #endif
 }
 
 static void updateStateEstimatorAndControllerTypes() {
@@ -262,14 +264,44 @@ static void logCapWarning(const bool isCapped) {
 
 static void controlMotors(const control_t* control) {
   powerDistribution(control, &motorThrustUncapped);
-  #ifndef CONFIG_PLATFORM_SITL
   batteryCompensation(&motorThrustUncapped, &motorThrustBatCompUncapped);
   const bool isCapped = powerDistributionCap(&motorThrustBatCompUncapped, &motorPwm);
-  #else
-  const bool isCapped = powerDistributionCap(&motorThrustUncapped, &motorPwm);
-  #endif
   logCapWarning(isCapped);
   setMotorRatios(&motorPwm);
+
+  static uint32_t lastPrintTime = 0;
+  uint32_t now = xTaskGetTickCount();
+  if (now - lastPrintTime > M2T(500)) {
+    DEBUG_PRINT("PWM m1:%u m2:%u m3:%u m4:%u\n",
+      motorPwm.motors.m1, motorPwm.motors.m2, motorPwm.motors.m3, motorPwm.motors.m4);
+    lastPrintTime = now;
+  }
+
+  #ifdef CONFIG_PLATFORM_SITL
+  sendMotorPacketsSITL();
+  #endif
+}
+
+void rateSupervisorTask(void *pvParameters) {
+  while (1) {
+    // Wait for the semaphore to be given by the stabilizerTask
+    if (xSemaphoreTake(xRateSupervisorSemaphore, M2T(2000)) == pdTRUE) {
+      // Validate the rate
+      if (!rateSupervisorValidate(&rateSupervisorContext, xTaskGetTickCount())) {
+        if (!rateWarningDisplayed) {
+          DEBUG_PRINT("WARNING: stabilizer loop rate is off (%lu)\n", rateSupervisorLatestCount(&rateSupervisorContext));
+          rateWarningDisplayed = true;
+        }
+      }
+    } else {
+      // Don't assert if sensors are suspended
+      if (isSensorsSuspended() == false) {
+        // Handle the case where the semaphore was not given within the timeout
+        DEBUG_PRINT("ERROR: stabilizerTask is blocking\n");
+        ASSERT(false); // For safety, assert if the stabilizer task is blocking to ensure motor shutdown
+      }
+    }
+  }
 }
 
 /* The stabilizer loop runs at 1kHz. It is the
@@ -298,6 +330,8 @@ static void stabilizerTask(void* param)
   systemWaitStart();
   DEBUG_PRINT("Starting stabilizer loop\n");
   rateSupervisorInit(&rateSupervisorContext, xTaskGetTickCount(), M2T(1000), 997, 1003, 1);
+  xRateSupervisorSemaphore = xSemaphoreCreateBinary();
+  STATIC_MEM_TASK_CREATE(rateSupervisorTask, rateSupervisorTask, RATE_SUPERVISOR_TASK_NAME, NULL, RATE_SUPERVISOR_TASK_PRI);
 
   while(1) {
     // The sensor should unlock at 1kHz
@@ -307,11 +341,11 @@ static void stabilizerTask(void* param)
     sensorsAcquire(&sensorData);
 
     //TODO: Add health checking to SITL
-    #ifndef CONFIG_PLATFORM_SITL
+    // #ifndef CONFIG_PLATFORM_SITL
     if (healthShallWeRunTest()) {
       healthRunTests(&sensorData);
     } else {
-    #endif
+    // #endif
       updateStateEstimatorAndControllerTypes();
 
       stateEstimator(&state, stabilizerStep);
@@ -338,14 +372,13 @@ static void stabilizerTask(void* param)
       // Let the collision avoidance module modify the setpoint, if needed
       collisionAvoidanceUpdateSetpoint(&setpoint, &sensorData, &state, stabilizerStep);
       #endif
+
       // Critical for safety, be careful if you modify this code!
       // Let the supervisor modify the setpoint to handle exceptional conditions
       supervisorOverrideSetpoint(&setpoint);
 
       controller(&control, &setpoint, &sensorData, &state, stabilizerStep);
-      // DEBUG_PRINT("setpoint | x: %f y: %f z: %f roll: %f pitch %f yaw %f \n", 
-      //   setpoint.position.x, setpoint.position.y, setpoint.position.z,
-      //   setpoint.attitude.roll, setpoint.attitude.pitch, setpoint.attitude.yaw);
+
       // Critical for safety, be careful if you modify this code!
       // The supervisor will already set thrust to 0 in the setpoint if needed, but to be extra sure prevent motors from running.
       if (areMotorsAllowedToRun) {
@@ -371,16 +404,10 @@ static void stabilizerTask(void* param)
       calcSensorToOutputLatency(&sensorData);
       stabilizerStep++;
       STATS_CNT_RATE_EVENT(&stabilizerRate);
-
-      if (!rateSupervisorValidate(&rateSupervisorContext, xTaskGetTickCount())) {
-        if (!rateWarningDisplayed) {
-          DEBUG_PRINT("WARNING: stabilizer loop rate is off (%lu)\n", (unsigned long)rateSupervisorLatestCount(&rateSupervisorContext));
-          rateWarningDisplayed = true;
-        }
-      }
-    #ifndef CONFIG_PLATFORM_SITL
     }
-    #endif
+
+    xSemaphoreGive(xRateSupervisorSemaphore);
+
 #ifdef CONFIG_MOTORS_ESC_PROTOCOL_DSHOT
     motorsBurstDshot();
 #endif
@@ -399,9 +426,10 @@ PARAM_GROUP_START(stabilizer)
  */
 PARAM_ADD_CORE(PARAM_UINT8, estimator, &estimatorType)
 /**
- * @brief Controller type Auto select(0), PID(1), Mellinger(2), INDI(3), Brescianini(4) (Default: 0)
+ * @brief Controller type Auto select(0), PID(1), Mellinger(2), INDI(3), Brescianini(4), Lee(5) (Default: 0)
  */
 PARAM_ADD_CORE(PARAM_UINT8, controller, &controllerType)
+
 PARAM_GROUP_STOP(stabilizer)
 
 

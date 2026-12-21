@@ -7,7 +7,7 @@
  *
  * Crazyflie control firmware
  *
- * Copyright (C) 2022 Bitcraze AB
+ * Copyright (C) 2022-2024 Bitcraze AB
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -36,6 +36,9 @@
 #ifdef CONFIG_PLATFORM_CF2
     #include "platform_defaults_cf2.h"
 #endif
+#ifdef CONFIG_PLATFORM_CF21BL
+    #include "platform_defaults_cf21bl.h"
+#endif
 #ifdef CONFIG_PLATFORM_BOLT
     #include "platform_defaults_bolt.h"
 #endif
@@ -56,8 +59,32 @@
     #define ARM_LENGTH  0.046f
 #endif
 #ifndef CF_MASS
-    // kg
-    #define CF_MASS     0.027f
+    #if defined(CONFIG_MODIFY_CF_MASS) && defined(CONFIG_MODIFIED_CF_MASS) && (CONFIG_MODIFIED_CF_MASS >= 0)
+        #define CF_MASS (CONFIG_MODIFIED_CF_MASS / 1000000.0f)
+    #else
+        #define CF_MASS    0.029f
+    #endif
+#endif
+#ifndef VMOTOR2THRUST0
+    #define VMOTOR2THRUST0  0.0f
+#endif
+#ifndef VMOTOR2THRUST1
+    #define VMOTOR2THRUST1  0.0f
+#endif
+#ifndef VMOTOR2THRUST2
+    #define VMOTOR2THRUST2  0.0f
+#endif
+#ifndef VMOTOR2THRUST3
+    #define VMOTOR2THRUST3  0.0f
+#endif
+#ifndef THRUST_MIN
+    #define THRUST_MIN      0.02f
+#endif
+#ifndef THRUST_MAX
+    #define THRUST_MAX      0.1125f
+#endif
+#ifndef THRUST2TORQUE
+    #define THRUST2TORQUE   0.005964552f
 #endif
 
 // IMU alignment on the airframe 
@@ -122,12 +149,36 @@
     #define PID_VEL_Z_FILT_CUTOFF 20.0f
 #endif
 #ifndef PID_VEL_Z_FILT_CUTOFF_BARO_Z_HOLD
-    #define PID_VEL_Z_FILT_CUTOFF_BARO_Z_HOLD 0.7 f
+    #define PID_VEL_Z_FILT_CUTOFF_BARO_Z_HOLD 0.7f
 #endif
 
-// Tumble detection enabled by default
+// Tumble detection settings
 #ifndef SUPERVISOR_TUMBLE_CHECK_ENABLE
     #define SUPERVISOR_TUMBLE_CHECK_ENABLE true
+#endif
+
+// 60 degrees tilt (when stationary)
+#ifndef SUPERVISOR_TUMBLE_CHECK_ACCEPTED_TILT_ACCZ
+    #define SUPERVISOR_TUMBLE_CHECK_ACCEPTED_TILT_ACCZ 0.5f
+#endif
+
+
+#ifndef SUPERVISOR_TUMBLE_CHECK_ACCEPTED_TILT_TIME
+    #define SUPERVISOR_TUMBLE_CHECK_ACCEPTED_TILT_TIME 1000
+#endif
+
+#ifndef SUPERVISOR_TUMBLE_CHECK_ACCEPTED_UPSIDEDOWN_ACCZ
+    #define SUPERVISOR_TUMBLE_CHECK_ACCEPTED_UPSIDEDOWN_ACCZ -0.2f
+#endif
+
+
+#ifndef SUPERVISOR_TUMBLE_CHECK_ACCEPTED_UPSIDEDOWN_TIME
+    #define SUPERVISOR_TUMBLE_CHECK_ACCEPTED_UPSIDEDOWN_TIME 100
+#endif
+
+// Pre-flight disarming timeout
+#ifndef PREFLIGHT_TIMEOUT_MS
+    #define PREFLIGHT_TIMEOUT_MS 30000
 #endif
 
 // Landing timeout before disarming
@@ -164,3 +215,17 @@
 #endif
 
 
+// This is the threshold for a propeller/motor to pass. It calculates the
+// variance of the accelerometer X+Y when the propeller is spinning.
+#ifndef HEALTH_PROPELLER_TEST_THRESHOLD
+    #define HEALTH_PROPELLER_TEST_THRESHOLD  0.0f
+#endif
+
+// For safety, when the BigQuad deck is enabled, the user should
+// know when the platform is ready to fly.
+#ifdef CONFIG_DECK_BIGQUAD
+    #define CONFIG_MOTORS_REQUIRE_ARMING 1
+    #ifndef CONFIG_MOTORS_DEFAULT_IDLE_THRUST
+        #define CONFIG_MOTORS_DEFAULT_IDLE_THRUST 7000
+    #endif
+#endif

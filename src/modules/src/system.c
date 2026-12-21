@@ -37,8 +37,8 @@
 #include "config.h"
 #include "param.h"
 #include "log.h"
-#include "ledseq.h"
 #ifndef CONFIG_PLATFORM_SITL
+#include "ledseq.h"
 #include "pm.h"
 #endif
 
@@ -147,10 +147,10 @@ void systemInit(void)
   configblockInit();
   workerInit();
   buzzerInit();
-  ledseqInit();
   #ifndef CONFIG_PLATFORM_SITL
   storageInit();
   adcInit();
+  ledseqInit();
   pmInit();
   peerLocalizationInit();
   #endif
@@ -165,8 +165,8 @@ void systemInit(void)
 bool systemTest()
 {
   bool pass=isInit;
-  pass &= ledseqTest();
   #ifndef CONFIG_PLATFORM_SITL
+  pass &= ledseqTest();
   pass &= pmTest();
   #endif
   pass &= workerTest();
@@ -179,8 +179,10 @@ bool systemTest()
 void systemTask(void *arg)
 {
   bool pass = true;
+  #ifndef CONFIG_PLATFORM_SITL
   ledInit();
   ledSet(CHG_LED, 1);
+  #endif
 
 #ifdef CONFIG_DEBUG_QUEUE_MONITOR
   queueMonitorInit();
@@ -221,15 +223,6 @@ void systemTask(void *arg)
   #ifndef CONFIG_PLATFORM_SITL
   deckInit();
   estimator = deckGetRequiredEstimator();
-  #else
-  // SITL: select the estimator enabled in the generated Kconfig.
-  #ifdef CONFIG_ESTIMATOR_KALMAN_ENABLE
-  estimator = StateEstimatorTypeKalman;
-  #elif defined(CONFIG_ESTIMATOR_UKF_ENABLE)
-  estimator = StateEstimatorTypeUkf;
-  #else
-  estimator = StateEstimatorTypeAutoSelect;
-  #endif
   #endif
   stabilizerInit(estimator);
   #ifndef CONFIG_PLATFORM_SITL
@@ -331,9 +324,9 @@ void systemTask(void *arg)
     systemStart();
     #ifndef CONFIG_PLATFORM_SITL
     soundSetEffect(SND_STARTUP);
-    #endif
     ledseqRun(&seq_alive);
     ledseqRun(&seq_testPassed);
+    #endif
   }
   else
   {
@@ -342,7 +335,9 @@ void systemTask(void *arg)
     {
       while(1)
       {
+        #ifndef CONFIG_PLATFORM_SITL
         ledseqRun(&seq_testFailed);
+        #endif
         vTaskDelay(M2T(2000));
         // System can be forced to start by setting the param to 1 from the cfclient
         if (selftestPassed)
@@ -355,18 +350,17 @@ void systemTask(void *arg)
     }
     else
     {
+      #ifndef CONFIG_PLATFORM_SITL
       ledInit();
       ledSet(SYS_LED, true);
+      #endif
     }
   }
   #ifndef CONFIG_PLATFORM_SITL
   DEBUG_PRINT("Free heap: %d bytes\n", xPortGetFreeHeapSize());
   #endif
-#ifdef CONFIG_PLATFORM_SITL
-  // SITL's workerInit() only creates the work queue; keep processing it here.
-  // The task-based worker implementation is not present in this branch.
-  workerLoop();
-#endif
+  // Note: workerLoop() was removed in favor of task-based worker (see workerInit)
+  // workerLoop();
 
   //Should never reach this point!
   while(1)

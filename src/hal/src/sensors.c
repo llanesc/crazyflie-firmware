@@ -165,6 +165,7 @@ static const sensorsImplementation_t sensorImplementations[SensorImplementation_
 static const sensorsImplementation_t* activeImplementation;
 static bool isInit = false;
 static const sensorsImplementation_t* findImplementation(SensorImplementation_t implementation);
+static bool sensorsSuspended = false;
 
 void sensorsInit(void) {
   if (isInit) {
@@ -229,6 +230,7 @@ void sensorsSuspend()
 {
   #ifndef CONFIG_SENSORS_SITL
   NVIC_DisableIRQ(EXTI15_10_IRQn);
+  sensorsSuspended = true;
   #endif
 }
 
@@ -236,7 +238,13 @@ void sensorsResume()
 {
   #ifndef CONFIG_SENSORS_SITL
   NVIC_EnableIRQ(EXTI15_10_IRQn);
+  sensorsSuspended = false;
   #endif
+}
+
+bool isSensorsSuspended(void)
+{
+  return sensorsSuspended;
 }
 
 void __attribute__((used)) EXTI14_Callback(void) {
